@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc" id="architecture-root">
+<title id="architecture-title">Как сервис обрабатывает заказ</title>
+<desc id="architecture-desc">Клиент отправляет HTTP-запрос, сервер передаёт его через middleware и маршрутизатор chi обработчику, сервис вызывает репозиторий в памяти, а middleware пишет лог в stdout.</desc>
+<defs>
+      <style>#architecture-root .diagram-container { width: 100%; max-width: 1280px; margin: auto; overflow-x: auto }
+      #architecture-root text { font: 22px Arial, sans-serif; fill: #203349; text-anchor: middle }
+      #architecture-root .name { font-weight: 600; font-size: 25px }
+      #architecture-root .mono { font: 19px Menlo, Consolas, monospace; fill: #405877 }
+      #architecture-root .tag { font: bold 17px Arial, sans-serif; letter-spacing: 1.4px; fill: #405877 }
+      #architecture-root .start { text-anchor: start }
+      #architecture-root .teal { fill: #006c66 }
+      #architecture-root .blue { fill: #255a99 }
+      #architecture-root .icon { fill: none; stroke: #243f5b; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
+      #architecture-root .flow { fill: none; stroke: #304e6c; stroke-width: 3; marker-end: url(#architecture-arrow) }
+      #architecture-root .wire { fill: none; stroke: #255a99; stroke-width: 3; marker-end: url(#architecture-http) }</style>
+<marker id="architecture-arrow" markerWidth="7" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6Z" fill="#304e6c"/></marker>
+<marker id="architecture-http" markerWidth="7" markerHeight="6" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6Z" fill="#255a99"/></marker>
+</defs>
+<rect width="1280" height="720" fill="#fff"/>
+<rect x="272" y="52" width="968" height="564" rx="8" fill="#f5f8fb" stroke="#718aa3" stroke-width="2" stroke-dasharray="9 7"/>
+<rect x="300" y="32" width="248" height="40" fill="#fff"/>
+<text x="424" y="59" class="tag">ПРОЦЕСС Go · cmd/api</text>
+<!-- Внешние соединения и вызовы внутри процесса -->
+<path class="wire" d="M164 168H352"/>
+<path class="wire" stroke-dasharray="8 6" d="M352 216H164"/>
+<path class="flow" d="M488 192H600"/>
+<path class="flow" d="M912 192H1040"/>
+<path class="flow" d="M1100 288V404"/>
+<path class="flow" d="M988 484H880"/>
+<path class="flow" d="M632 484H552"/>
+<path class="flow" d="M756 288V344Q756 352 748 352H104Q96 352 96 360V432"/>
+<rect x="196" y="124" width="72" height="36" fill="#fff"/>
+<text x="232" y="150" class="tag blue">HTTP</text>
+<rect x="196" y="224" width="72" height="36" fill="#fff"/>
+<text x="232" y="248" class="tag blue">JSON</text>
+<rect x="500" y="312" width="160" height="32" fill="#f5f8fb"/>
+<text x="580" y="335" class="tag">SLOG · JSON</text>
+<rect x="984" y="328" width="108" height="36" fill="#f5f8fb"/>
+<text x="1038" y="352" class="tag">ВЫЗОВ</text>
+<!-- Клиент -->
+<g class="icon">
+<rect x="40" y="144" width="112" height="80" rx="5" fill="#edf5ff"/>
+<path d="M40 164H152M28 232H164L156 240H36Z" fill="#d0e3fa"/>
+<path d="M84 180L72 192L84 204M108 180L120 192L108 204M100 176L92 208"/>
+<path d="M52 154h1m8 0h1m8 0h1" stroke-width="4"/>
+</g>
+<text x="96" y="276" class="name">Клиент</text>
+<text x="104" y="306" style="font-size:18px">Swagger UI / curl</text>
+<!-- HTTP -->
+<g class="icon">
+<rect x="360" y="136" width="120" height="32" rx="4" fill="white"/>
+<rect x="360" y="176" width="120" height="32" rx="4" fill="white"/>
+<rect x="360" y="216" width="120" height="32" rx="4" fill="white"/>
+<path d="M376 152h24M376 192h24M376 232h24"/>
+<path d="M452 152h8M452 192h8M452 232h8" stroke="#00796f" stroke-width="6"/>
+</g>
+<text x="420" y="280" class="name">HTTP-сервер</text>
+<text x="420" y="308" class="mono">net/http · :8080</text>
+<!-- Цепочка обработчиков chi -->
+<rect x="600" y="96" width="312" height="192" rx="8" fill="#fff" stroke="#879cb1" stroke-width="2"/>
+<text x="756" y="136" class="name">Middleware</text>
+<path d="M624 152H888" stroke="#c1cedb"/>
+<g class="mono">
+<text x="644" y="188" class="mono">01</text>
+<text x="644" y="226" class="mono">02</text>
+<text x="644" y="264" class="mono">03</text>
+</g>
+<text x="688" y="188" class="start">Request ID</text>
+<text x="688" y="226" class="start">Логирование</text>
+<text x="688" y="264" class="start">Recovery</text>
+<g class="icon">
+<circle cx="1100" cy="184" r="52" fill="#e1ebf6"/>
+<path d="M1068 184H1092Q1100 184 1100 176V168Q1100 160 1108 160H1132M1092 184Q1100 184 1100 192V200Q1100 208 1108 208H1132M1100 184H1132M1124 152L1132 160L1124 168M1124 176L1132 184L1124 192M1124 200L1132 208L1124 216"/>
+</g>
+<text x="1100" y="272" class="name">Роутер chi</text>
+<!-- Обработка запроса -->
+<rect x="988" y="404" width="224" height="160" rx="8" fill="white" stroke="#879cb1" stroke-width="2"/>
+<text x="1100" y="448" class="name">Обработчик</text>
+<text x="1100" y="482" class="mono">handler.Handler</text>
+<text x="1100" y="532">Разбор JSON</text>
+<rect x="632" y="404" width="248" height="160" rx="8" fill="#dcf3ee" stroke="#00796f" stroke-width="2.5"/>
+<text x="756" y="448" class="name teal">Сервис заказов</text>
+<text x="756" y="482" class="mono teal">OrderService</text>
+<text x="756" y="532">Сумма и статусы</text>
+<g class="icon">
+<path d="M348 424V484C348 512 540 512 540 484V424Z" fill="#e1ebf6"/>
+<path d="M348 454C348 482 540 482 540 454"/>
+<ellipse cx="444" cy="424" rx="96" ry="20" fill="#fff"/>
+</g>
+<text x="444" y="544" class="name">Репозиторий</text>
+<text x="444" y="576">Заказы в памяти</text>
+<!-- Стандартный вывод -->
+<g class="icon">
+<rect x="36" y="432" width="120" height="88" rx="6" fill="#edf2f7"/>
+<path d="M36 452H156M52 468L64 480L52 492M76 492H100"/>
+</g>
+<text x="96" y="556" class="name">Логи</text>
+<text x="96" y="586" class="mono">stdout</text>
+<path d="M40 648H1240" stroke="#ccd6df"/>
+<path class="wire" d="M44 684h60"/>
+<text x="120" y="691" class="start">HTTP-запрос</text>
+<path class="wire" stroke-dasharray="8 6" d="M388 684h60"/>
+<text x="464" y="691" class="start">Ответ клиенту</text>
+<path class="flow" d="M796 684h60"/>
+<text x="872" y="691" class="start">Вызов в Go или запись лога</text>
+</svg>
