@@ -1,7 +1,8 @@
-package service_test
+package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -9,14 +10,16 @@ import (
 	"time"
 
 	"example.com/order-service/internal/order"
-	"example.com/order-service/internal/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeRepository struct {
-	orders  []order.Order
-	updated *order.Order
+	orders    []order.Order
+	updatedID int64
+	expected  order.Status
+	change    *order.StatusChange
+	updateErr error
 }
 
 func (r *fakeRepository) Create(ctx context.Context, value order.Order) (order.Order, error) {
@@ -36,9 +39,11 @@ func (r *fakeRepository) List(_ context.Context) ([]order.Order, error) {
 	return slices.Clone(r.orders), nil
 }
 
-func (r *fakeRepository) Update(_ context.Context, value order.Order) (order.Order, error) {
-	r.updated = &value
-	return value, nil
+func (r *fakeRepository) UpdateStatus(_ context.Context, id int64, expected order.Status, change order.StatusChange) error {
+	r.updatedID = id
+	r.expected = expected
+	r.change = &change
+	return r.updateErr
 }
 
 func TestCreateOrder(t *testing.T) {
@@ -107,6 +112,13 @@ func TestCreateOrder(t *testing.T) {
 			wantErr: order.ErrInvalidOrder,
 		},
 		{
+			name: "Нулевой символ в названии",
+			items: []order.Item{
+				{Name: "Ча\x00й", Quantity: 1, Price: 500},
+			},
+			wantErr: order.ErrInvalidOrder,
+		},
+		{
 			name: "Нулевое количество",
 			items: []order.Item{
 				{Name: "Пицца", Quantity: 0, Price: 500},
@@ -139,7 +151,8 @@ func TestCreateOrder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeRepository{}
-			s := service.NewOrderService(repo)
+			s := NewOrderService(repo)
+			s.now = func() time.Time { return time.Unix(100, 456789123) }
 
 			input := order.CreateOrderInput{
 				Items: tt.items,
@@ -157,7 +170,7 @@ func TestCreateOrder(t *testing.T) {
 			assert.Equal(t, order.StatusNew, result.Status)
 
 			assert.Equal(t, tt.items, result.Items)
-			assert.False(t, result.CreatedAt.IsZero())
+			assert.Equal(t, time.Unix(100, 456789000), result.CreatedAt)
 
 			require.Len(t, result.History, 1)
 			assert.Equal(t, order.StatusNew, result.History[0].Status)
@@ -186,7 +199,7 @@ func TestGetByID(t *testing.T) {
 					existingOrder,
 				},
 			}
-			s := service.NewOrderService(repo)
+			s := NewOrderService(repo)
 
 			result, err := s.GetByID(context.Background(), tt.id)
 
@@ -226,7 +239,7 @@ func TestList(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeRepository{orders: tt.orders}
-			s := service.NewOrderService(repo)
+			s := NewOrderService(repo)
 
 			result, err := s.List(context.Background())
 
@@ -237,6 +250,15 @@ func TestList(t *testing.T) {
 }
 
 func TestUpdateStatus(t *testing.T) {
+	t.Run("Ошибка записи статуса", func(t *testing.T) {
+		repo := &fakeRepository{
+			orders:    []order.Order{{ID: 42, Status: order.StatusNew}},
+			updateErr: errors.New("ошибка записи"),
+		}
+		_, err := NewOrderService(repo).UpdateStatus(context.Background(), 42, order.StatusProcessing)
+		require.ErrorIs(t, err, repo.updateErr)
+	})
+
 	tests := []struct {
 		id      int64
 		from    order.Status
@@ -276,25 +298,29 @@ func TestUpdateStatus(t *testing.T) {
 					{ID: 42, Status: tt.from, History: []order.StatusChange{previous}},
 				},
 			}
-			s := service.NewOrderService(repo)
+			s := NewOrderService(repo)
 
 			result, err := s.UpdateStatus(context.Background(), tt.id, tt.to)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
-				assert.Nil(t, repo.updated)
+				assert.Nil(t, repo.change)
+				assert.Equal(t, []order.StatusChange{previous}, repo.orders[0].History)
 				return
 			}
 
 			require.NoError(t, err)
-			require.NotNil(t, repo.updated)
-			assert.Equal(t, result, *repo.updated)
+			require.NotNil(t, repo.change)
+			assert.Equal(t, tt.id, repo.updatedID)
+			assert.Equal(t, tt.from, repo.expected)
 			assert.Equal(t, tt.id, result.ID)
 			assert.Equal(t, tt.to, result.Status)
 			require.Len(t, result.History, 2)
+			assert.Equal(t, *repo.change, result.History[1])
 			assert.Equal(t, previous, result.History[0])
 			assert.Equal(t, tt.to, result.History[1].Status)
 			assert.True(t, result.History[1].ChangedAt.After(previous.ChangedAt))
+			assert.Zero(t, repo.change.ChangedAt.Nanosecond()%1000)
 		})
 	}
 }
@@ -324,7 +350,7 @@ func TestHistory(t *testing.T) {
 					{ID: 2, Status: order.StatusCompleted, History: []order.StatusChange{created, processing, completed}},
 				},
 			}
-			s := service.NewOrderService(repo)
+			s := NewOrderService(repo)
 
 			result, err := s.History(context.Background(), tt.id)
 

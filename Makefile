@@ -1,4 +1,4 @@
-.PHONY: run build test cover fmt vet check swagger
+.PHONY: run build test test-integration cover fmt vet check swagger
 
 run:
 	go run ./cmd/api
@@ -8,6 +8,9 @@ build:
 
 test:
 	go test ./...
+
+test-integration:
+	go test -tags=integration -count=1 -v ./...
 
 cover:
 	go test ./... -coverprofile=coverage.out

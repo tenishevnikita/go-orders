@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -28,7 +29,7 @@ type Handler struct {
 	logger  *slog.Logger
 }
 
-func NewRouter(service OrderService, logger *slog.Logger) http.Handler {
+func NewRouter(service OrderService, logger *slog.Logger) chi.Router {
 	h := &Handler{service: service, logger: logger}
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
@@ -71,9 +72,10 @@ func (h *Handler) parseOrderID(w http.ResponseWriter, r *http.Request) (int64, b
 	return id, true
 }
 
-func (h *Handler) decodeJSON(w http.ResponseWriter, r *http.Request, input any) bool {
-	err := json.NewDecoder(r.Body).Decode(input)
-	if err != nil {
+func decodeJSON(w http.ResponseWriter, r *http.Request, input any) bool {
+	decoder := json.NewDecoder(r.Body)
+	// После EOF net/http отслеживает отключение клиента, пока обработчик ждёт БД.
+	if decoder.Decode(input) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		writeJSON(w, http.StatusBadRequest, errorResponse{
 			Error: "Некорректный JSON",
 			Code:  "INVALID_JSON",
@@ -209,7 +211,7 @@ func (h *Handler) getHistory(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) createOrder(w http.ResponseWriter, r *http.Request) {
 	var input order.CreateOrderInput
 
-	ok := h.decodeJSON(w, r, &input)
+	ok := decodeJSON(w, r, &input)
 
 	if !ok {
 		return
@@ -239,7 +241,7 @@ func (h *Handler) createOrder(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/orders/{id}/status [patch]
 func (h *Handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 	var input order.UpdateStatusInput
-	ok := h.decodeJSON(w, r, &input)
+	ok := decodeJSON(w, r, &input)
 	if !ok {
 		return
 	}

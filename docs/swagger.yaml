@@ -1,5 +1,14 @@
 basePath: /
 definitions:
+  handler.cartResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/order.Item'
+        type: array
+    required:
+    - items
+    type: object
   handler.errorResponse:
     properties:
       code:
@@ -7,24 +16,57 @@ definitions:
       error:
         type: string
     type: object
+  handler.product:
+    properties:
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Пицца
+        type: string
+      price:
+        example: 100000
+        type: integer
+    type: object
+  handler.quantityInput:
+    properties:
+      quantity:
+        example: 2
+        format: int32
+        maximum: 2147483647
+        minimum: 1
+        type: integer
+    required:
+    - quantity
+    type: object
   order.CreateOrderInput:
     properties:
       items:
         items:
           $ref: '#/definitions/order.Item'
+        minItems: 1
         type: array
+    required:
+    - items
     type: object
   order.Item:
     properties:
       name:
         example: Пицца
+        minLength: 1
         type: string
       price:
         example: 500
+        minimum: 1
         type: integer
       quantity:
         example: 1
+        minimum: 1
         type: integer
+    required:
+    - name
+    - price
+    - quantity
     type: object
   order.Order:
     properties:
@@ -70,6 +112,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/order.Status'
         example: processing
+    required:
+    - status
     type: object
 info:
   contact: {}
@@ -77,6 +121,181 @@ info:
   title: Order Service API
   version: "1.0"
 paths:
+  /api/v1/cart:
+    get:
+      parameters:
+      - description: Печатные символы ASCII
+        in: header
+        name: X-Request-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.cartResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Получить свою корзину с текущими ценами
+      tags:
+      - cart
+  /api/v1/cart/items/{product_id}:
+    delete:
+      parameters:
+      - description: Печатные символы ASCII
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: ID товара
+        in: path
+        minimum: 1
+        name: product_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Удалено или уже отсутствует
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Удалить товар из своей корзины
+      tags:
+      - cart
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Печатные символы ASCII
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: ID товара
+        in: path
+        minimum: 1
+        name: product_id
+        required: true
+        type: integer
+      - description: Количество
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/handler.quantityInput'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Сохранено
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      security:
+      - BearerAuth: []
+      summary: Установить итоговое количество товара в корзине
+      tags:
+      - cart
+  /api/v1/catalog:
+    get:
+      parameters:
+      - description: Печатные символы ASCII
+        in: header
+        name: X-Request-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/handler.product'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/handler.errorResponse'
+      summary: Получить товары и цены в копейках
+      tags:
+      - catalog
   /api/v1/orders:
     get:
       produces:
@@ -241,4 +460,10 @@ paths:
       summary: Проверить доступность сервиса
       tags:
       - health
+securityDefinitions:
+  BearerAuth:
+    description: Введите Bearer, пробел и JWT, выпущенный командой cmd/token.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

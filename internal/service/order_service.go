@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"example.com/order-service/internal/order"
@@ -11,10 +12,16 @@ import (
 
 type OrderService struct {
 	repository order.Repository
+	now        func() time.Time
 }
 
 func NewOrderService(repository order.Repository) *OrderService {
-	return &OrderService{repository: repository}
+	return &OrderService{repository: repository, now: time.Now}
+}
+
+// PostgreSQL хранит время с точностью до микросекунд.
+func (s *OrderService) eventTime() time.Time {
+	return s.now().Truncate(time.Microsecond)
 }
 
 func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput) (order.Order, error) {
@@ -25,7 +32,7 @@ func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput)
 	var totalPrice int64
 
 	for _, item := range input.Items {
-		if item.Name == "" || item.Price <= 0 || item.Quantity <= 0 {
+		if item.Name == "" || strings.ContainsRune(item.Name, '\x00') || item.Price <= 0 || item.Quantity <= 0 {
 			return order.Order{}, order.ErrInvalidOrder
 		}
 		quantity := int64(item.Quantity)
@@ -35,7 +42,7 @@ func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput)
 		totalPrice += item.Price * quantity
 	}
 
-	now := time.Now()
+	now := s.eventTime()
 
 	history := []order.StatusChange{
 		{Status: order.StatusNew, ChangedAt: now},
@@ -95,12 +102,14 @@ func (s *OrderService) UpdateStatus(ctx context.Context, id int64, status order.
 		return order.Order{}, order.ErrInvalidStatusTransition
 	}
 
-	o.Status = status
-	o.History = append(o.History, order.StatusChange{
-		Status: status, ChangedAt: time.Now(),
-	})
+	change := order.StatusChange{Status: status, ChangedAt: s.eventTime()}
+	if err := s.repository.UpdateStatus(ctx, id, o.Status, change); err != nil {
+		return order.Order{}, err
+	}
 
-	return s.repository.Update(ctx, o)
+	o.Status = status
+	o.History = append(o.History, change)
+	return o, nil
 }
 
 func (s *OrderService) History(ctx context.Context, id int64) ([]order.StatusChange, error) {

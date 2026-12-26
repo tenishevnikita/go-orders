@@ -12,9 +12,9 @@ const (
 )
 
 type Item struct {
-	Name     string `json:"name" example:"Пицца"`
-	Quantity int    `json:"quantity" example:"1"`
-	Price    int64  `json:"price" example:"500"`
+	Name     string `json:"name" validate:"required,min=1" example:"Пицца"`
+	Quantity int    `json:"quantity" validate:"required,min=1" example:"1"`
+	Price    int64  `json:"price" validate:"required,min=1" example:"500"`
 }
 
 type StatusChange struct {
@@ -32,9 +32,9 @@ type Order struct {
 }
 
 type CreateOrderInput struct {
-	Items []Item `json:"items"`
+	Items []Item `json:"items" validate:"required,min=1"`
 }
 
 type UpdateStatusInput struct {
-	Status Status `json:"status" example:"processing"`
+	Status Status `json:"status" validate:"required" example:"processing"`
 }
