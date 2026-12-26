@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package catalog.v1;
+option go_package = "example.com/order-service/internal/gen/catalog/v1;catalogv1";
+
+import "google/protobuf/empty.proto";
+
+service CatalogService {
+  rpc ListProducts(google.protobuf.Empty) returns (Products);
+  // Сохраняет порядок ID. При отсутствии любого товара возвращает NotFound.
+  rpc GetProducts(GetProductsRequest) returns (Products);
+}
+
+message GetProductsRequest {
+  repeated int64 product_ids = 1;
+}
+
+message Products {
+  repeated Product products = 1;
+}
+
+message Product {
+  int64 id = 1;
+  string name = 2;
+  int64 price = 3; // Копейки за единицу.
+}
