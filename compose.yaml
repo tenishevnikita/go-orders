@@ -1,0 +1,89 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Укажите POSTGRES_DB в .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Укажите POSTGRES_USER в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  migrate: &migration
+    build:
+      context: .
+      target: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: &database_url "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+    command: ["-dir", "/migrations", "up"]
+
+  migrate-catalog:
+    <<: *migration
+    command: ["-dir", "/migrations/catalog", "-table", "catalog_db_version", "up"]
+
+  migrate-cart:
+    <<: *migration
+    command: ["-dir", "/migrations/cart", "-table", "cart_db_version", "up"]
+
+  catalog:
+    build:
+      context: .
+      args:
+        SERVICE: catalog
+    depends_on:
+      migrate-catalog:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database_url
+      GRPC_ADDR: ":50051"
+    healthcheck: &grpc_health
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    stop_grace_period: 15s
+
+  cart:
+    build:
+      context: .
+      args:
+        SERVICE: cart
+    depends_on:
+      migrate-cart:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database_url
+      GRPC_ADDR: ":50052"
+    healthcheck: *grpc_health
+    stop_grace_period: 15s
+
+  api:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      catalog:
+        condition: service_healthy
+      cart:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: *database_url
+      CATALOG_ADDR: catalog:50051
+      CART_ADDR: cart:50052
+      JWT_SECRET:
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    stop_grace_period: 15s
+
+volumes:
+  postgres_data:

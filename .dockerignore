@@ -1,0 +1,11 @@
+**
+!go.mod
+!go.sum
+!cmd/api/*.go
+!cmd/catalog/*.go
+!cmd/cart/*.go
+!internal/**/*.go
+!docs/docs.go
+**/*_test.go
+!migrations/**/*.sql
+internal/testdb/**
